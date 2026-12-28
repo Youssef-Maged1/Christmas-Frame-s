@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Christmas Photo Frame</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+body{margin:0;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0);background:#070f2b;color:#fdf6e3;font:16px system-ui,sans-serif;min-height:100vh}
+main{max-width:420px;margin:auto;padding:12px;text-align:center}
+h1{font:italic 1.7rem Georgia,serif;margin:6px 0 10px;color:#f3d98b}
+canvas{width:auto;max-width:100%;max-height:72vh;box-shadow:0 8px 24px #0008}
+div{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+button,label{font:inherit;border:2px solid transparent;border-radius:8px;padding:11px 15px;background:#fdf6e3;color:#16323a;cursor:pointer}
+.go{background:#8a6a1f;color:#fff}
+[aria-pressed=true]{border-color:#f3d98b;background:#f3d98b}
+input{position:absolute;opacity:0;width:1px;height:1px}
+label:focus-within,button:focus-visible{outline:3px solid #f3d98b}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<canvas id="c" width="1024" height="1536" aria-label="Framed photo preview"></canvas>
+<div>
+<button class="go" id="shot">📸 Take photo</button>
+<button id="flip">🔄 Switch camera</button>
+<label id="alt" hidden>Use phone camera<input type="file" accept="image/*" capture="user"></label>
+<button id="save" hidden>💾 Save photo</button>
+</div>
+<p id="msg" role="status"></p>
+</main>
+<script>
+const $=id=>document.getElementById(id), c=$('c'), x=c.getContext('2d');
+let photo=null, stream=null, facing='user';
+const video=document.createElement('video');video.muted=true;video.playsInline=true;
+const pic=new Image();pic.onload=()=>draw();pic.src='frame.png';
+function draw(){
+  x.fillStyle='#0b1a45';x.fillRect(0,0,1024,1536);
+  const src=photo||(stream&&video.videoWidth?video:null);
+  if(src){const w=src.videoWidth||src.width,h=src.videoHeight||src.height,k=Math.max(804/w,1150/h);
+    x.save();x.beginPath();x.rect(100,200,830,1220);x.clip();x.translate(512,795);if(src===video&&facing==='user')x.scale(-1,1);
+    x.drawImage(src,-w*k/2,-h*k/2,w*k,h*k);x.restore();}
+  if(pic.naturalWidth)x.drawImage(pic,0,0,1024,1536);
+}
+function ui(){$('save').hidden=!photo;$('flip').hidden=!!photo||!stream;$('shot').textContent=photo?'🔁 Retake':'📸 Take photo';}
+function stop(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;}
+function loop(id){if(stream&&stream===id){draw();requestAnimationFrame(()=>loop(id));}}
+let starting=false;
+async function start(){
+  if(starting)return;starting=true;stop();photo=null;$('msg').textContent='';
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1920}},audio:false});
+    video.srcObject=stream;await video.play();$('alt').hidden=true;loop(stream);
+  }catch(e){stop();draw();$('alt').hidden=false;
+    $('msg').textContent='The camera didn’t open. Allow camera access and open this page in Safari or Chrome.';}
+  starting=false;ui();
+}
+$('shot').onclick=()=>{
+  if(photo||!stream)return start();
+  if(!video.videoWidth)return;
+  const k=document.createElement('canvas');k.width=video.videoWidth;k.height=video.videoHeight;
+  const g=k.getContext('2d');if(facing==='user'){g.translate(k.width,0);g.scale(-1,1);}
+  g.drawImage(video,0,0);photo=k;stop();draw();ui();
+};
+$('flip').onclick=()=>{facing=facing==='user'?'environment':'user';start();};
+document.querySelector('input').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const img=new Image(),url=URL.createObjectURL(f);
+  img.onload=()=>{stop();photo=img;draw();ui();$('msg').textContent='';URL.revokeObjectURL(url);};
+  img.onerror=()=>$('msg').textContent='That photo couldn’t be opened. Please try again.';
+  img.src=url;e.target.value='';
+};
+$('save').onclick=()=>c.toBlob(async blob=>{
+  const file=new File([blob],'christmas-photo-'+Date.now()+'.jpg',{type:'image/jpeg'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return;}catch(e){if(e.name==='AbortError')return;}
+  }
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();
+},'image/jpeg',0.92);
+draw();start();
+</script>
+</body>
+</html>
